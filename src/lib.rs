@@ -1,6 +1,6 @@
 use std::{
     fmt::Display,
-    io::Write,
+    io::{self, Write},
     ops::{AddAssign, Deref, DerefMut},
 };
 
@@ -64,6 +64,14 @@ where
             .ptr] as char;
         self
     }
+
+    pub fn input(&mut self, input: u8) -> &mut Self {
+        self.bf
+            .tape[self
+            .bf
+            .ptr] = input;
+        self
+    }
 }
 
 impl<Mode: BufferMode> Deref for BrainFucker<Mode> {
@@ -89,22 +97,31 @@ pub trait BufferMode {}
 
 pub struct Immediate;
 impl BufferMode for Immediate {}
-pub struct Buffered;
+pub struct Buffered(Vec<u8>);
 impl BufferMode for Buffered {}
+impl Deref for Buffered {
+    type Target = Vec<u8>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl DerefMut for Buffered {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
 
 // #[derive(Default)]
 // TODO: use trait instead
 pub struct Buffer<Mode: BufferMode> {
-    buf: Vec<char>,
-
-    _marker: std::marker::PhantomData<Mode>,
+    buf: Mode,
 }
 
 impl<Mode: BufferMode> Buffer<Mode> {
-    pub fn new() -> Self {
+    pub fn new(mode: Mode) -> Self {
         Self {
-            buf: Vec::new(),
-            _marker: std::marker::PhantomData,
+            buf: mode,
         }
     }
 }
@@ -114,23 +131,28 @@ impl Write for Buffer<Buffered> {
         buf.iter()
             .for_each(|b| {
                 self.buf
-                    .push(*b as char)
+                    .push(*b)
             });
         Ok(buf.len())
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
-        self.buf
+        let mut stdout = io::stdout().lock();
+        for c in self
+            .buf
             .iter()
-            .for_each(|c| print!("{c}"));
+        {
+            stdout.write_all(&[*c])?
+        }
+        stdout.flush()?;
         self.buf
             .clear();
         Ok(())
     }
 }
 
-impl AddAssign<char> for Buffer<Buffered> {
-    fn add_assign(&mut self, rhs: char) {
+impl AddAssign<u8> for Buffer<Buffered> {
+    fn add_assign(&mut self, rhs: u8) {
         self.buf
             .push(rhs);
     }
@@ -154,9 +176,10 @@ impl Display for Buffer<Buffered> {
 //     }
 // }
 
-impl AddAssign<char> for Buffer<Immediate> {
-    fn add_assign(&mut self, rhs: char) {
-        self.buf
-            .push(rhs);
+impl AddAssign<u8> for Buffer<Immediate> {
+    fn add_assign(&mut self, rhs: u8) {
+        let mut stdout = io::stdout().lock();
+        stdout.write_all(&[rhs]);
+        stdout.flush();
     }
 }
