@@ -1,5 +1,4 @@
 use std::{
-    fmt::Display,
     io::{self, Write},
     ops::{AddAssign, Deref, DerefMut},
 };
@@ -45,14 +44,14 @@ pub struct BrainFucker<Mode: BufferMode> {
     buf: Buffer<Mode>,
 }
 
-impl<Mode: BufferMode> BrainFucker<Mode>
+impl<BufMode: BufferMode> BrainFucker<BufMode>
 where
-    Buffer<Mode>: AddAssign<char>,
+    Buffer<BufMode>: AddAssign<char>,
 {
-    pub fn new() -> Self {
+    pub fn new(buffermode: BufMode) -> Self {
         Self {
             bf: BrainFuck::new(),
-            buf: Buffer::new(),
+            buf: Buffer::new(buffermode),
         }
     }
 
@@ -124,15 +123,18 @@ impl<Mode: BufferMode> Buffer<Mode> {
             buf: mode,
         }
     }
+
+    pub fn direct_write(&mut self, buf: &[u8]) -> std::io::Result<()> {
+        let mut stdout = io::stdout().lock();
+        stdout.write_all(buf)?;
+        stdout.flush()?;
+        Ok(())
+    }
 }
 
 impl Write for Buffer<Buffered> {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        buf.iter()
-            .for_each(|b| {
-                self.buf
-                    .push(*b)
-            });
+        self.direct_write(buf)?;
         Ok(buf.len())
     }
 
@@ -158,17 +160,6 @@ impl AddAssign<u8> for Buffer<Buffered> {
     }
 }
 
-impl Display for Buffer<Buffered> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.buf
-            .iter()
-            .for_each(|c| {
-                write!(f, "{c}").unwrap();
-            });
-        Ok(())
-    }
-}
-
 // impl Drop for Buffer<Buffered> {
 //     fn drop(&mut self) {
 //         // SAFETY: `self` is pinned till after dropped.
@@ -179,7 +170,7 @@ impl Display for Buffer<Buffered> {
 impl AddAssign<u8> for Buffer<Immediate> {
     fn add_assign(&mut self, rhs: u8) {
         let mut stdout = io::stdout().lock();
-        stdout.write_all(&[rhs]);
-        stdout.flush();
+        _ = stdout.write_all(&[rhs]);
+        _ = stdout.flush();
     }
 }
