@@ -91,7 +91,11 @@ impl<Buf: Buffer> BrainFucker<Buf> {
 //     Buffered,
 // }
 
-pub trait Buffer: AddAssign<u8> + Write {}
+pub trait Buffer: AddAssign<u8> {
+    fn write(&mut self, buf: u8) -> io::Result<()>;
+
+    fn flush(&mut self) -> io::Result<()>;
+}
 
 pub struct BufferedBuffer<const N: usize> {
     buffer: [u8; N],
@@ -108,28 +112,10 @@ impl<const N: usize> BufferedBuffer<N> {
     }
 }
 
-impl<const N: usize> Write for BufferedBuffer<N> {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let mut len: usize = 0;
-        buf.iter()
-            .for_each(|b| {
-                self.buffer[self.pos] = *b;
-                self.pos += 1;
-                len += 1;
-            });
-        Ok(len)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        let mut stdout = io::stdout().lock();
-        stdout.write_all(&self.buffer)
-    }
-}
-
 impl<const N: usize> AddAssign<u8> for BufferedBuffer<N> {
     fn add_assign(&mut self, rhs: u8) {
         _ = self
-            .write(&[rhs])
+            .write(rhs)
             .unwrap_print();
     }
 }
@@ -142,7 +128,18 @@ impl<const N: usize> Drop for BufferedBuffer<N> {
     }
 }
 
-impl<const N: usize> Buffer for BufferedBuffer<N> {}
+impl<const N: usize> Buffer for BufferedBuffer<N> {
+    fn write(&mut self, buf: u8) -> io::Result<()> {
+        self.buffer[self.pos] = buf;
+        self.pos += 1;
+        Ok(())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        let mut stdout = io::stdout().lock();
+        stdout.write_all(&self.buffer)
+    }
+}
 
 pub struct ImmediateBuffer {}
 
@@ -152,23 +149,22 @@ impl ImmediateBuffer {
     }
 }
 
-impl Write for ImmediateBuffer {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+impl AddAssign<u8> for ImmediateBuffer {
+    fn add_assign(&mut self, rhs: u8) {
         let mut stdout = io::stdout().lock();
-        stdout.write(buf)
+        _ = stdout
+            .write_all(&[rhs])
+            .unwrap_print();
+    }
+}
+
+impl Buffer for ImmediateBuffer {
+    fn write(&mut self, buf: u8) -> io::Result<()> {
+        let mut stdout = io::stdout().lock();
+        stdout.write_all(&[buf])
     }
 
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
 }
-
-impl AddAssign<u8> for ImmediateBuffer {
-    fn add_assign(&mut self, rhs: u8) {
-        _ = self
-            .write(&[rhs])
-            .unwrap_print();
-    }
-}
-
-impl Buffer for ImmediateBuffer {}
