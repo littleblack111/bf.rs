@@ -1,7 +1,23 @@
+#![feature(pin_ergonomics)]
+
 use std::{
+    fmt::Debug,
     io::{self, Write},
-    ops::{AddAssign, Deref, DerefMut},
+    ops::AddAssign,
 };
+
+pub trait PrintableResult<T, E> {
+    fn unwrap_print(self) -> Result<T, E>;
+}
+
+impl<T, E: Debug> PrintableResult<T, E> for Result<T, E> {
+    fn unwrap_print(self) -> Result<T, E> {
+        print!("BF Interpreter error");
+        let r = unwrap_print::PrintableResult::unwrap_print(self);
+        println!();
+        r
+    }
+}
 
 pub struct BrainFuck {
     tape: Vec<u8>,
@@ -39,19 +55,16 @@ impl BrainFuck {
     }
 }
 
-pub struct BrainFucker<Mode: BufferMode> {
+pub struct BrainFucker<Buf: Buffer> {
     bf: BrainFuck,
-    buf: Buffer<Mode>,
+    buf: Buf,
 }
 
-impl<BufMode: BufferMode> BrainFucker<BufMode>
-where
-    Buffer<BufMode>: AddAssign<char>,
-{
-    pub fn new(buffermode: BufMode) -> Self {
+impl<Buf: Buffer> BrainFucker<Buf> {
+    pub fn new(buf: Buf) -> Self {
         Self {
             bf: BrainFuck::new(),
-            buf: Buffer::new(buffermode),
+            buf,
         }
     }
 
@@ -60,7 +73,7 @@ where
             .bf
             .tape[self
             .bf
-            .ptr] as char;
+            .ptr];
         self
     }
 
@@ -73,104 +86,89 @@ where
     }
 }
 
-impl<Mode: BufferMode> Deref for BrainFucker<Mode> {
-    type Target = BrainFuck;
-
-    fn deref(&self) -> &Self::Target {
-        &self.bf
-    }
-}
-
-impl<Mode: BufferMode> DerefMut for BrainFucker<Mode> {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.bf
-    }
-}
-
 // pub enum BufferMode {
 //     Immediate,
 //     Buffered,
 // }
 
-pub trait BufferMode {}
+pub trait Buffer: AddAssign<u8> + Write {}
 
-pub struct Immediate;
-impl BufferMode for Immediate {}
-pub struct Buffered(Vec<u8>);
-impl BufferMode for Buffered {}
-impl Deref for Buffered {
-    type Target = Vec<u8>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-impl DerefMut for Buffered {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.0
-    }
+pub struct BufferedBuffer<const N: usize> {
+    buffer: [u8; N],
+    pos: usize,
 }
 
-// #[derive(Default)]
-// TODO: use trait instead
-pub struct Buffer<Mode: BufferMode> {
-    buf: Mode,
-}
-
-impl<Mode: BufferMode> Buffer<Mode> {
-    pub fn new(mode: Mode) -> Self {
+// FIXME
+impl<const N: usize> BufferedBuffer<N> {
+    pub fn new() -> Self {
         Self {
-            buf: mode,
+            buffer: [0; N],
+            pos: 0,
         }
     }
+}
 
-    pub fn direct_write(&mut self, buf: &[u8]) -> std::io::Result<()> {
+impl<const N: usize> Write for BufferedBuffer<N> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let mut len: usize = 0;
+        buf.iter()
+            .for_each(|b| {
+                self.buffer[self.pos] = *b;
+                self.pos += 1;
+                len += 1;
+            });
+        Ok(len)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
         let mut stdout = io::stdout().lock();
-        stdout.write_all(buf)?;
-        stdout.flush()?;
+        stdout.write_all(&self.buffer)
+    }
+}
+
+impl<const N: usize> AddAssign<u8> for BufferedBuffer<N> {
+    fn add_assign(&mut self, rhs: u8) {
+        _ = self
+            .write(&[rhs])
+            .unwrap_print();
+    }
+}
+
+impl<const N: usize> Drop for BufferedBuffer<N> {
+    fn drop(&mut self) {
+        _ = self
+            .flush()
+            .unwrap_print();
+    }
+}
+
+impl<const N: usize> Buffer for BufferedBuffer<N> {}
+
+pub struct ImmediateBuffer {}
+
+impl ImmediateBuffer {
+    pub fn new() -> Self {
+        Self {}
+    }
+}
+
+impl Write for ImmediateBuffer {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let mut stdout = io::stdout().lock();
+        stdout.write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
 }
 
-impl Write for Buffer<Buffered> {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.direct_write(buf)?;
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        let mut stdout = io::stdout().lock();
-        for c in self
-            .buf
-            .iter()
-        {
-            stdout.write_all(&[*c])?
-        }
-        stdout.flush()?;
-        self.buf
-            .clear();
-        Ok(())
-    }
-}
-
-impl AddAssign<u8> for Buffer<Buffered> {
+impl AddAssign<u8> for ImmediateBuffer {
     fn add_assign(&mut self, rhs: u8) {
-        self.buf
-            .push(rhs);
+        _ = self
+            .write(&[rhs])
+            .unwrap_print();
     }
 }
 
-// impl Drop for Buffer<Buffered> {
-//     fn drop(&mut self) {
-//         // SAFETY: `self` is pinned till after dropped.
-//         unsafe { Drop::pin_drop(std::pin::Pin::new_unchecked(self)) }
-//     }
-// }
-
-impl AddAssign<u8> for Buffer<Immediate> {
-    fn add_assign(&mut self, rhs: u8) {
-        let mut stdout = io::stdout().lock();
-        _ = stdout.write_all(&[rhs]);
-        _ = stdout.flush();
-    }
-}
+impl Buffer for ImmediateBuffer {}

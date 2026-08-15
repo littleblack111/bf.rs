@@ -5,3 +5,12 @@ version = 4
 [[package]]
 name = "bf-rs"
 version = "0.1.0"
+dependencies = [
+ "unwrap-print",
+]
+
+[[package]]
+name = "unwrap-print"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a5d0aeaa22516bc62ce84e47f3b72de84acc2120ce6cb38dbfc19825470b207e"
