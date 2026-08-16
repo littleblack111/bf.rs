@@ -221,6 +221,7 @@ pub enum Error {
     EndingUnopenedLoop(ErrorDetail),
     ReadError(ErrorDetail),
     OutputError(ErrorDetail, io::Error),
+    FlushError(io::Error),
 }
 
 impl Display for Error {
@@ -312,6 +313,15 @@ impl<Buf: Buffer> BrainFuckRunner for BrainFucker<Buf> {
             self.ptr += 1;
         }
 
+        match self
+            .buf
+            .flush()
+            .unwrap_print()
+        {
+            Ok(_) => (),
+            Err(e) => errs.push(Error::FlushError(e)),
+        }
+
         if errs.is_empty() {
             Ok(())
         } else {
@@ -325,6 +335,5 @@ impl<Buf: Buffer> Drop for BrainFucker<Buf> {
         _ = self
             .buf
             .flush()
-            .unwrap_print();
     }
 }
