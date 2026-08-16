@@ -84,6 +84,8 @@ pub struct BrainFucker<Buf: Buffer> {
     // output buffer
     buf: Buf,
 
+    // program instruction ptr
+    ptr: usize,
     // TODO: directly use a ref to the actual underlying cell data
     // loops: Vec<&'a u8>,
     loops: Vec<usize>,
@@ -95,6 +97,7 @@ impl<Buf: Buffer> BrainFucker<Buf> {
             bf: BrainFuck::new(),
             buf,
 
+            ptr: 0,
             loops: Vec::new(),
         }
     }
@@ -113,13 +116,8 @@ impl<Buf: Buffer> BrainFucker<Buf> {
 
     pub fn ent_loop(&mut self) -> &mut Self {
         self.loops
-            .push(
-                self.bf
-                    .ptr,
-            );
-        // ?
-        self.bf
-            .next();
+            .push(self.ptr);
+
         self
     }
 
@@ -128,12 +126,8 @@ impl<Buf: Buffer> BrainFucker<Buf> {
             .loops
             .last()?;
         if l != 0 {
-            self.bf
-                .ptr = l;
+            self.ptr = l;
         }
-        // ?
-        self.bf
-            .next();
 
         Some(())
     }
@@ -155,7 +149,6 @@ pub struct BufferedBuffer<const N: usize> {
     pos: usize,
 }
 
-// FIXME
 impl<const N: usize> BufferedBuffer<N> {
     pub fn new() -> Self {
         Self {
@@ -165,6 +158,7 @@ impl<const N: usize> BufferedBuffer<N> {
     }
 }
 
+// TODO: return err and remove &mut selfs, remove addassign
 impl<const N: usize> AddAssign<u8> for BufferedBuffer<N> {
     fn add_assign(&mut self, rhs: u8) {
         _ = self
@@ -224,7 +218,7 @@ impl Buffer for ImmediateBuffer {
 
 #[derive(Debug)]
 pub struct ErrorDetail {
-    idx: usize,
+    ptr: usize,
     tkn: char,
 }
 
@@ -251,46 +245,40 @@ pub trait BrainFuckRunner: Drop {
 // terminal io impl
 impl<Buf: Buffer> BrainFuckRunner for BrainFucker<Buf> {
     fn run(&mut self, input: &str) -> Result<(), Vec<Error>> {
-        input
+        let chrs: Vec<_> = input
             .chars()
-            .enumerate()
-            .map(|(idx, tkn)| match tkn {
-                // TODO: try not use vec![] for heap allocation every fucking pass
+            .collect();
+
+        let mut errs = Vec::new();
+
+        while self.ptr != chrs.len() - 1 {
+            let ptr = self.ptr;
+            let tkn = chrs[ptr];
+            match tkn {
                 '+' => {
                     self.bf
                         .next();
-                    Ok(())
                 }
                 '-' => {
                     self.bf
                         .prev();
-                    Ok(())
                 }
                 '>' => {
                     self.bf
                         .inc_cell();
-                    Ok(())
                 }
                 '<' => {
                     self.bf
                         .dec_cell();
-                    Ok(())
                 }
                 '[' => {
                     self.ent_loop();
-                    Ok(())
                 }
-                ']' => self
-                    .end_loop()
-                    .ok_or(vec![
-                        Error::EndingUnopenedLoop(ErrorDetail {
-                            idx,
-                            tkn,
-                        }),
-                    ]),
+                ']' => {
+                    self.end_loop();
+                }
                 '.' => {
                     self.output();
-                    Ok(())
                 }
                 ',' => {
                     let mut stdin = io::stdin().lock();
@@ -301,24 +289,27 @@ impl<Buf: Buffer> BrainFuckRunner for BrainFucker<Buf> {
                         && let Some(i) = buf.get(0)
                     {
                         self.input(*i);
-                        Ok(())
                     } else {
-                        Err(vec![
-                            Error::ReadFailure(ErrorDetail {
-                                idx,
-                                tkn,
-                            }),
-                        ])
+                        errs.push(Error::ReadFailure(ErrorDetail {
+                            ptr,
+                            tkn,
+                        }))
                     }
                 }
-                _ => Result::Err(vec![
-                    Error::UnknownToken(ErrorDetail {
-                        idx,
-                        tkn,
-                    }),
-                ]),
-            })
-            .collect()
+                _ => errs.push(Error::UnknownToken(ErrorDetail {
+                    ptr,
+                    tkn,
+                })),
+            }
+
+            self.ptr += 1;
+        }
+
+        if errs.is_empty() {
+            Ok(())
+        } else {
+            Err(errs)
+        }
     }
 }
 
