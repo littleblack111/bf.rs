@@ -232,7 +232,7 @@ impl Display for Error {
 impl error::Error for Error {}
 
 // Drop for checking if all loops are closed
-pub trait BrainFuckRunner: Drop {
+pub trait BrainFuckRunner {
     fn run(&mut self, input: &str) -> Result<(), Vec<Error>>;
 }
 
@@ -322,6 +322,9 @@ impl<Buf: Buffer> BrainFuckRunner for BrainFucker<Buf> {
 
 impl<Buf: Buffer> Drop for BrainFucker<Buf> {
     fn drop(&mut self) {
-        todo!()
+        _ = self
+            .buf
+            .flush()
+            .unwrap_print();
     }
 }
