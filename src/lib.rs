@@ -41,12 +41,12 @@ impl BrainFuck {
         }
     }
 
-    pub fn inc_ptr(&mut self) -> &mut Self {
+    pub fn next(&mut self) -> &mut Self {
         self.ptr += 1;
         self
     }
 
-    pub fn dec_ptr(&mut self) -> &mut Self {
+    pub fn prev(&mut self) -> &mut Self {
         if self.ptr > 0 {
             self.ptr -= 1;
         }
@@ -115,7 +115,7 @@ impl<Buf: Buffer> BrainFucker<Buf> {
                     .ptr,
             );
         self.bf
-            .inc_ptr();
+            .next();
         self
     }
 
@@ -131,7 +131,7 @@ impl<Buf: Buffer> BrainFucker<Buf> {
                     .ptr = l;
             }
             self.bf
-                .inc_ptr();
+                .next();
         }
         self
     }
