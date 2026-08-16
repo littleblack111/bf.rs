@@ -45,26 +45,22 @@ impl BrainFuck {
         }
     }
 
-    pub fn next(&mut self) -> &mut Self {
+    pub fn next(&mut self) {
         self.ptr += 1;
-        self
     }
 
-    pub fn prev(&mut self) -> &mut Self {
+    pub fn prev(&mut self) {
         if self.ptr > 0 {
             self.ptr -= 1;
         }
-        self
     }
 
-    pub fn inc_cell(&mut self) -> &mut Self {
+    pub fn inc_cell(&mut self) {
         **self = self.wrapping_add(1);
-        self
     }
 
-    pub fn dec_cell(&mut self) -> &mut Self {
+    pub fn dec_cell(&mut self) {
         **self = self.wrapping_sub(1);
-        self
     }
 }
 
@@ -105,21 +101,17 @@ impl<Buf: Buffer> BrainFucker<Buf> {
         }
     }
 
-    // TODO: output io res
     pub fn output(&mut self, f: &mut impl Buffer) -> Result<(), io::Error> {
         f.write(*self.bf)
     }
 
-    pub fn input(&mut self, input: u8) -> &mut Self {
+    pub fn input(&mut self, input: u8) {
         *self.bf = input;
-        self
     }
 
-    pub fn ent_loop(&mut self) -> &mut Self {
+    pub fn ent_loop(&mut self) {
         self.loops
             .push(self.ptr);
-
-        self
     }
 
     pub fn end_loop(&mut self) -> Option<()> {
