@@ -19,6 +19,15 @@ impl<T, E: Debug> PrintableResult<T, E> for Result<T, E> {
     }
 }
 
+impl<T> PrintableResult<T, ()> for Option<T> {
+    fn unwrap_print(self) -> Result<T, ()> {
+        print!("BF Interpreter error");
+        let r = unwrap_print::PrintableResult::unwrap_print(self);
+        println!();
+        r
+    }
+}
+
 pub struct BrainFuck {
     tape: Vec<u8>,
     ptr: usize,
@@ -71,7 +80,12 @@ impl DerefMut for BrainFuck {
 
 pub struct BrainFucker<Buf: Buffer> {
     bf: BrainFuck,
+    // output buffer
     buf: Buf,
+
+    // TODO: directly use a ref to the actual underlying cell data
+    // loops: Vec<&'a u8>,
+    loops: Vec<usize>,
 }
 
 impl<Buf: Buffer> BrainFucker<Buf> {
@@ -79,6 +93,8 @@ impl<Buf: Buffer> BrainFucker<Buf> {
         Self {
             bf: BrainFuck::new(),
             buf,
+
+            loops: Vec::new(),
         }
     }
 
@@ -89,6 +105,34 @@ impl<Buf: Buffer> BrainFucker<Buf> {
 
     pub fn input(&mut self, input: u8) -> &mut Self {
         *self.bf = input;
+        self
+    }
+
+    pub fn ent_loop(&mut self) -> &mut Self {
+        self.loops
+            .push(
+                self.bf
+                    .ptr,
+            );
+        self.bf
+            .inc_ptr();
+        self
+    }
+
+    pub fn end_loop(&mut self) -> &mut Self {
+        if let Ok(l) = self
+            .loops
+            .last()
+            .unwrap_print()
+        {
+            let l = *l;
+            if l != 0 {
+                self.bf
+                    .ptr = l;
+            }
+            self.bf
+                .inc_ptr();
+        }
         self
     }
 }
