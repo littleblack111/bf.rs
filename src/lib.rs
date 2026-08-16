@@ -1,9 +1,12 @@
 #![feature(pin_ergonomics)]
+// TODO: this is stupid. find the feature that allows specifying self.x as &mut only
+#![allow(mutable_transmutes)]
 
 use std::{
     error,
     fmt::{Debug, Display},
     io::{self, Read, Write},
+    mem::transmute,
     ops::{AddAssign, Deref, DerefMut},
 };
 
@@ -103,10 +106,8 @@ impl<Buf: Buffer> BrainFucker<Buf> {
     }
 
     // TODO: output io res
-    // TODO: arg writer instead of stdout
-    pub fn output(&mut self) -> &mut Self {
-        self.buf += *self.bf;
-        self
+    pub fn output(&mut self, f: &mut impl Buffer) -> Result<(), io::Error> {
+        f.write(*self.bf)
     }
 
     pub fn input(&mut self, input: u8) -> &mut Self {
@@ -138,7 +139,7 @@ impl<Buf: Buffer> BrainFucker<Buf> {
 //     Buffered,
 // }
 
-pub trait Buffer: AddAssign<u8> {
+pub trait Buffer {
     fn write(&mut self, buf: u8) -> io::Result<()>;
 
     fn flush(&mut self) -> io::Result<()>;
@@ -226,7 +227,8 @@ pub struct ErrorDetail {
 pub enum Error {
     UnknownToken(ErrorDetail),
     EndingUnopenedLoop(ErrorDetail),
-    ReadFailure(ErrorDetail),
+    ReadError(ErrorDetail),
+    OutputError(ErrorDetail, io::Error),
 }
 
 impl Display for Error {
@@ -277,9 +279,22 @@ impl<Buf: Buffer> BrainFuckRunner for BrainFucker<Buf> {
                 ']' => {
                     self.end_loop();
                 }
-                '.' => {
-                    self.output();
-                }
+                '.' => unsafe {
+                    let buf: &mut Buf = transmute(&self.buf);
+                    match self
+                        .output(buf)
+                        .unwrap_print()
+                    {
+                        Ok(_) => (),
+                        Err(e) => errs.push(Error::OutputError(
+                            ErrorDetail {
+                                ptr,
+                                tkn,
+                            },
+                            e,
+                        )),
+                    };
+                },
                 ',' => {
                     let mut stdin = io::stdin().lock();
                     let mut buf = [0u8; 1];
@@ -290,7 +305,7 @@ impl<Buf: Buffer> BrainFuckRunner for BrainFucker<Buf> {
                     {
                         self.input(*i);
                     } else {
-                        errs.push(Error::ReadFailure(ErrorDetail {
+                        errs.push(Error::ReadError(ErrorDetail {
                             ptr,
                             tkn,
                         }))
