@@ -3,7 +3,7 @@
 use std::{
     fmt::Debug,
     io::{self, Write},
-    ops::AddAssign,
+    ops::{AddAssign, Deref, DerefMut},
 };
 
 pub trait PrintableResult<T, E> {
@@ -45,13 +45,27 @@ impl BrainFuck {
     }
 
     pub fn inc_cell(&mut self) -> &mut Self {
-        self.tape[self.ptr] = self.tape[self.ptr].wrapping_add(1);
+        **self = self.wrapping_add(1);
         self
     }
 
     pub fn dec_cell(&mut self) -> &mut Self {
-        self.tape[self.ptr] = self.tape[self.ptr].wrapping_sub(1);
+        **self = self.wrapping_sub(1);
         self
+    }
+}
+
+impl Deref for BrainFuck {
+    type Target = u8;
+
+    fn deref(&self) -> &Self::Target {
+        &self.tape[self.ptr]
+    }
+}
+
+impl DerefMut for BrainFuck {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.tape[self.ptr]
     }
 }
 
@@ -69,19 +83,12 @@ impl<Buf: Buffer> BrainFucker<Buf> {
     }
 
     pub fn output(&mut self) -> &mut Self {
-        self.buf += self
-            .bf
-            .tape[self
-            .bf
-            .ptr];
+        self.buf += *self.bf;
         self
     }
 
     pub fn input(&mut self, input: u8) -> &mut Self {
-        self.bf
-            .tape[self
-            .bf
-            .ptr] = input;
+        *self.bf = input;
         self
     }
 }
