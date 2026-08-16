@@ -1,8 +1,9 @@
 #![feature(pin_ergonomics)]
 
 use std::{
-    fmt::Debug,
-    io::{self, Write},
+    error,
+    fmt::{Debug, Display},
+    io::{self, Read, Write},
     ops::{AddAssign, Deref, DerefMut},
 };
 
@@ -98,6 +99,8 @@ impl<Buf: Buffer> BrainFucker<Buf> {
         }
     }
 
+    // TODO: output io res
+    // TODO: arg writer instead of stdout
     pub fn output(&mut self) -> &mut Self {
         self.buf += *self.bf;
         self
@@ -114,26 +117,25 @@ impl<Buf: Buffer> BrainFucker<Buf> {
                 self.bf
                     .ptr,
             );
+        // ?
         self.bf
             .next();
         self
     }
 
-    pub fn end_loop(&mut self) -> &mut Self {
-        if let Ok(l) = self
+    pub fn end_loop(&mut self) -> Option<()> {
+        let l = *self
             .loops
-            .last()
-            .unwrap_print()
-        {
-            let l = *l;
-            if l != 0 {
-                self.bf
-                    .ptr = l;
-            }
+            .last()?;
+        if l != 0 {
             self.bf
-                .next();
+                .ptr = l;
         }
-        self
+        // ?
+        self.bf
+            .next();
+
+        Some(())
     }
 }
 
@@ -217,5 +219,111 @@ impl Buffer for ImmediateBuffer {
 
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
+    }
+}
+
+#[derive(Debug)]
+pub struct ErrorDetail {
+    idx: usize,
+    tkn: char,
+}
+
+#[derive(Debug)]
+pub enum Error {
+    UnknownToken(ErrorDetail),
+    EndingUnopenedLoop(ErrorDetail),
+    ReadFailure(ErrorDetail),
+}
+
+impl Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self)
+    }
+}
+
+impl error::Error for Error {}
+
+// Drop for checking if all loops are closed
+pub trait BrainFuckRunner: Drop {
+    fn run(&mut self, input: &str) -> Result<(), Vec<Error>>;
+}
+
+// terminal io impl
+impl<Buf: Buffer> BrainFuckRunner for BrainFucker<Buf> {
+    fn run(&mut self, input: &str) -> Result<(), Vec<Error>> {
+        input
+            .chars()
+            .enumerate()
+            .map(|(idx, tkn)| match tkn {
+                // TODO: try not use vec![] for heap allocation every fucking pass
+                '+' => {
+                    self.bf
+                        .next();
+                    Ok(())
+                }
+                '-' => {
+                    self.bf
+                        .prev();
+                    Ok(())
+                }
+                '>' => {
+                    self.bf
+                        .inc_cell();
+                    Ok(())
+                }
+                '<' => {
+                    self.bf
+                        .dec_cell();
+                    Ok(())
+                }
+                '[' => {
+                    self.ent_loop();
+                    Ok(())
+                }
+                ']' => self
+                    .end_loop()
+                    .ok_or(vec![
+                        Error::EndingUnopenedLoop(ErrorDetail {
+                            idx,
+                            tkn,
+                        }),
+                    ]),
+                '.' => {
+                    self.output();
+                    Ok(())
+                }
+                ',' => {
+                    let mut stdin = io::stdin().lock();
+                    let mut buf = [0u8; 1];
+                    if let Ok(_) = stdin
+                        .read_exact(&mut buf)
+                        .unwrap_print()
+                        && let Some(i) = buf.get(0)
+                    {
+                        self.input(*i);
+                        Ok(())
+                    } else {
+                        Err(vec![
+                            Error::ReadFailure(ErrorDetail {
+                                idx,
+                                tkn,
+                            }),
+                        ])
+                    }
+                }
+                _ => Result::Err(vec![
+                    Error::UnknownToken(ErrorDetail {
+                        idx,
+                        tkn,
+                    }),
+                ]),
+            })
+            .collect()
+    }
+}
+
+impl<Buf: Buffer> Drop for BrainFucker<Buf> {
+    fn drop(&mut self) {
+        todo!()
     }
 }
